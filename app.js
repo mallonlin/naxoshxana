@@ -1,6 +1,6 @@
 (function(){
 var ROLES={admin:'ئەدمین',secretary:'سکرتێری دکتۆر',reception:'پرسگە',pharmacy:'دەرمانخانە',lab:'فەحس'};
-var S={doctors:{},staff:{},appts:{}}, me=null, tab='', photo='', listening=false;
+var S={doctors:{},staff:{},appts:{},patients:{},pay:{}}, me=null, tab='', photo='', listening=false, editId='', payId='';
 var app=document.getElementById('app');
 
 function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]});}
@@ -31,12 +31,14 @@ function showLogin(msg){
 }
 
 function start(){
-  tab = me.role==='admin' ? 'doctors' : me.role==='secretary' ? 'appts' : 'soon';
+  tab = me.role==='admin' ? 'doctors' : me.role==='secretary' ? 'appts' : me.role==='reception' ? 'patients' : 'soon';
   if(!listening){
     listening=true;
     db.ref('doctors').on('value',function(s){S.doctors=s.val()||{};draw();});
     db.ref('staff').on('value',function(s){S.staff=s.val()||{};draw();});
     db.ref('appointments').on('value',function(s){S.appts=s.val()||{};draw();});
+    db.ref('patients').on('value',function(s){S.patients=s.val()||{};draw();});
+    db.ref('payments').on('value',function(s){S.pay=s.val()||{};draw();});
   }
   draw();
 }
@@ -54,6 +56,7 @@ function draw(){
   if(tab==='doctors') h+=viewDoctors();
   else if(tab==='staff') h+=viewStaff();
   else if(tab==='appts') h+=viewAppts();
+  else if(tab==='patients') h+=viewPatients();
   else h+='<div class="box"><h2>'+ROLES[me.role]+'</h2><p class="empty">ئەم بەشە لە هەنگاوی داهاتوودا دروست دەکرێت.</p></div>';
   app.innerHTML=h+'</main>';
 }
@@ -110,6 +113,32 @@ function viewAppts(){
   return '<div class="grid">'+f+l+'</div>';
 }
 
+function money(n){return Number(n||0).toLocaleString('en-US');}
+function viewPatients(){
+  var ps=list(S.patients).sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);});
+  var d0=new Date();d0.setHours(0,0,0,0);
+  var today=list(S.pay).filter(function(x){return x.at>=d0.getTime();}).reduce(function(t,x){return t+Number(x.amount||0);},0);
+  var docs=list(S.doctors);
+  var f='<div class="box"><h2>نەخۆشی تازە</h2><form id="rf"><label>ناوی نەخۆش</label><input id="rn" required>'+
+  '<label>ژمارەی مۆبایل</label><input id="rp" inputmode="tel" required><div class="err" id="re"></div>'+
+  '<div style="margin-top:.6rem"><button type="submit">تۆمارکردن</button></div></form>'+
+  '<p style="margin:1.2rem 0 0"><span class="tag">کۆی پارەی ئەمڕۆ</span> <b>'+money(today)+'</b> دینار</p></div>';
+  var rows=ps.map(function(x){
+    var key=esc((x.name+' '+x.phone).toLowerCase());
+    if(editId===x.id) return '<div class="row" data-s="'+key+'"><form id="ef" class="grow" data-id="'+x.id+'"><input id="en" value="'+esc(x.name)+'" required> <input id="ep" value="'+esc(x.phone)+'" inputmode="tel" required style="margin-top:.4rem">'+
+      '<div class="sts"><button type="submit">پاشەکەوتکردن</button><button type="button" class="ghost" data-a="cancel">پاشگەزبوونەوە</button></div></form></div>';
+    if(payId===x.id) return '<div class="row" data-s="'+key+'"><form id="pf" class="grow" data-id="'+x.id+'"><b>'+esc(x.name)+'</b>'+
+      '<label>بڕی پارە (دینار)</label><input id="pa" type="number" min="0" required>'+
+      '<label>دکتۆر</label><select id="pd">'+docs.map(function(d){return '<option value="'+d.id+'">'+esc(d.name)+'</option>';}).join('')+'</select>'+
+      '<div class="sts"><button type="submit">وەرگرتن</button><button type="button" class="ghost" data-a="cancel">پاشگەزبوونەوە</button></div></form></div>';
+    return '<div class="row" data-s="'+key+'"><div class="grow"><b>'+esc(x.name)+'</b><small>'+esc(x.phone)+'</small></div>'+
+      '<button class="ghost" data-a="pay" data-id="'+x.id+'">پارە</button><button class="ghost" data-a="edit" data-id="'+x.id+'">دەستکاری</button></div>';
+  }).join('');
+  var l='<div class="box"><h2>نەخۆشەکان ('+ps.length+')</h2><input id="srch" placeholder="گەڕان بە ناو یان مۆبایل" style="margin-bottom:.6rem">'+
+    (rows||'<p class="empty">هێشتا نەخۆش نییە.</p>')+'</div>';
+  return '<div class="grid">'+f+l+'</div>';
+}
+
 /* ---------- کردارەکان ---------- */
 app.addEventListener('click',function(e){
   var b=e.target.closest('[data-a]'); if(!b)return;
@@ -119,6 +148,9 @@ app.addEventListener('click',function(e){
   else if(a==='deldoc'&&confirm('ئەم دکتۆرە بسڕدرێتەوە؟')) db.ref('doctors/'+id).remove();
   else if(a==='delstaff'&&confirm('ئەم ستافە بسڕدرێتەوە؟')) db.ref('staff/'+id).remove();
   else if(a==='delappt'&&confirm('ئەم نۆرەیە بسڕدرێتەوە؟')) db.ref('appointments/'+id).remove();
+  else if(a==='edit'){editId=id;payId='';draw();}
+  else if(a==='pay'){payId=id;editId='';draw();}
+  else if(a==='cancel'){editId='';payId='';draw();}
   else if(a==='status') db.ref('appointments/'+id+'/status').set(b.dataset.s);
   else if(a==='settime'){var v=document.getElementById('t_'+id).value; if(v) db.ref('appointments/'+id+'/time').set(v);}
 });
@@ -151,6 +183,23 @@ app.addEventListener('submit',function(e){
   if(id==='af'){
     db.ref('appointments').push({doctorId:v('ad'),patientName:v('an'),phone:v('ap'),time:v('at'),status:'pending',source:'secretary',createdAt:Date.now()}); e.target.reset();
   }
+  if(id==='rf'){
+    var ph=v('rp').replace(/\D/g,''), dup=list(S.patients).filter(function(x){return String(x.phone).replace(/\D/g,'')===ph;})[0];
+    if(dup){document.getElementById('re').textContent='ئەم ژمارەیە بۆ "'+dup.name+'" تۆمار کراوە. لە لیستەکە بیدۆزەوە.';return;}
+    db.ref('patients').push({name:v('rn'),phone:v('rp'),createdAt:Date.now(),by:me.id}); e.target.reset();
+  }
+  if(id==='ef'){db.ref('patients/'+e.target.dataset.id).update({name:v('en'),phone:v('ep')});editId='';}
+  if(id==='pf'){
+    db.ref('payments').push({patientId:e.target.dataset.id,doctorId:v('pd'),amount:Number(v('pa')),at:Date.now(),by:me.id});
+    payId='';
+  }
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  setTimeout(draw,60);
+});
+app.addEventListener('input',function(e){
+  if(e.target.id!=='srch')return;
+  var q=e.target.value.trim().toLowerCase();
+  [].forEach.call(document.querySelectorAll('[data-s]'),function(r){r.style.display=r.dataset.s.indexOf(q)<0?'none':'';});
 });
 function v(i){return document.getElementById(i).value.trim();}
 
