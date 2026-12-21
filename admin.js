@@ -95,21 +95,36 @@ $('#loginForm').onsubmit = async e => {
   e.preventDefault(); const f = new FormData(e.target), btn = $('#loginBtn'), id = f.get('id').trim(), pass = f.get('password'), isAdmin = id.includes('@');
   $('#loginError').textContent = ''; btn.disabled = true;
   try { if (isAdmin) await auth.signInWithEmailAndPassword(id, pass); else await staffLogin(id, pass); }
-  catch { $('#loginError').textContent = isAdmin ? 'چوونەژوورەوە سەرکەوتوو نەبوو. ئیمەیڵ و وشەی نهێنی بپشکنە.' : 'ناو یان وشەی نهێنی هەڵەیە، یان هەژمارەکە ڕاگیراوە.'; }
+  catch (x) { console.error(x); $('#loginError').textContent = isAdmin ? 'چوونەژوورەوە سەرکەوتوو نەبوو. ئیمەیڵ و وشەی نهێنی بپشکنە.' : staffErr(x); }
   btn.disabled = false;
 };
 $('#logoutBtn').onclick = async () => { sessionStorage.removeItem('staffId'); offs.forEach(f => f()); await auth.signOut(); location.reload(); };
 const deny = async msg => { await auth.signOut(); $('#loginError').textContent = msg; };
 
 const loadCustomRoles = async () => { try { S.customRoles = Object.fromEntries(rows(await db.ref('roles').get()).map(r => [r.id, r])); } catch { S.customRoles = {}; } };
+const norm = s => String(s ?? '').normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e]/g, '').replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\s+/g, ' ').trim().toLowerCase();
 async function staffLogin(name, pass) {
   if (!auth.currentUser) await auth.signInAnonymously();
   await loadCustomRoles();
-  const snap = await db.ref('staff').get();
-  const m = rows(snap).find(s => isStaffRole(s.role) && s.active !== false && s.name === name && s.password === pass);
-  if (!m) throw new Error('bad');
+  const all = rows(await db.ref('staff').get());
+  if (!all.length) throw new Error('NOSTAFF');
+  const byName = all.filter(s => norm(s.name) === norm(name));
+  if (!byName.length) throw new Error('NONAME');
+  const ok = byName.filter(s => s.password != null && String(s.password).trim() === String(pass).trim());
+  if (!ok.length) throw new Error('BADPASS');
+  const act = ok.filter(s => s.active !== false);
+  if (!act.length) throw new Error('INACTIVE');
+  const m = act.find(s => isStaffRole(s.role));
+  if (!m) throw new Error('NOROLE');
   sessionStorage.setItem('staffId', m.id); await startStaff(m);
 }
+const staffErr = x => {
+  const c = x.code || x.message || '';
+  if (/operation-not-allowed|admin-restricted/.test(c)) return 'Anonymous Authentication لە Firebase چالاک نەکراوە. Authentication ← Sign-in method ← Anonymous چالاک بکە.';
+  if (/PERMISSION_DENIED|permission/i.test(c)) return 'یاسای داتابەیس ڕێگە نادات. database.rules.json ی نوێ لە Firebase Rules بڵاو بکەرەوە.';
+  const m = { NOSTAFF: 'هیچ کارمەندێک لە داتابەیس نییە (یان ناتوانرێت بخوێنرێتەوە).', NONAME: 'ئەم ناوە نەدۆزرایەوە. ناوەکە وەک ئەوەی لە پانێڵی ئەدمین نووسراوە بنووسە.', BADPASS: 'ناوەکە دۆزرایەوە، بەڵام وشەی نهێنی هەڵەیە (یان بۆ ئەم کارمەندە وشەی نهێنی دانەنراوە).', INACTIVE: 'ئەم کارمەندە ڕاگیراوە.', NOROLE: 'ڕۆڵی ئەم کارمەندە نەماوە یان نەسڕدراوە. لە ئەدمین ڕۆڵێکی تر دیاری بکە.' }[c];
+  return m || 'هەڵە: ' + c;
+};
 
 auth.onAuthStateChanged(async user => {
   if (!user) return showLogin();
