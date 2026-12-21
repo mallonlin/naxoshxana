@@ -44,6 +44,7 @@
     <nav class="nav-list" aria-label="مینیوی سەرەکی">
       <button class="nav-item" data-tab="sappts"><svg class="ic"><use href="#i-cal"/></svg>نۆرەکانی پزیشک</button>
       <button class="nav-item" data-tab="schat"><svg class="ic"><use href="#i-users"/></svg>چات لەگەڵ نەخۆش</button>
+      <button class="nav-item" data-tab="reg"><svg class="ic"><use href="#i-users"/></svg>تۆمارکردنی نەخۆش</button>
       <button class="nav-item" data-tab="meds"><svg class="ic"><use href="#i-shield"/></svg>دەرمانی نەخۆش</button>
       <button class="nav-item" data-tab="labs"><svg class="ic"><use href="#i-grid"/></svg>فەحسەکان</button>
       <button class="nav-item active" data-tab="overview"><svg class="ic"><use href="#i-grid"/></svg>داشبۆرد</button>
@@ -91,6 +92,23 @@
             <form class="send hidden" id="sendForm"><input id="msgInput" placeholder="نامەیەک بنووسە..." maxlength="1000" autocomplete="off"><button class="btn btn-primary" type="submit">ناردن</button></form>
           </div>
         </div>
+      </div>
+    </section>
+
+    <section id="tab-reg" class="tab-section hidden">
+      <div class="panel">
+        <h2>نەخۆشی نوێ</h2>
+        <form id="regForm" class="form-grid" style="max-width:640px">
+          <div class="form-row"><label>ناوی نەخۆش<input name="name" required maxlength="80"></label><label>ژمارەی تەلەفۆن<input name="phone" type="tel" required dir="ltr" maxlength="20"></label></div>
+          <button class="btn btn-primary" type="submit">تۆمارکردن</button>
+        </form>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>نەخۆشە تۆمارکراوەکان</h2><input type="search" id="regSearch" class="field" placeholder="گەڕان بە ناو یان ژمارە..." aria-label="گەڕان"></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>ناو</th><th>ژمارەی تەلەفۆن</th><th>بەرواری تۆمار</th></tr></thead>
+          <tbody id="regBody"></tbody>
+        </table></div>
       </div>
     </section>
 
@@ -167,6 +185,14 @@
         <div class="table-wrap"><table>
           <thead><tr><th>ناو</th><th>پزیشک</th><th>ڕۆڵ</th><th>دەسەڵاتەکان</th><th>دۆخ</th><th>کردار</th></tr></thead>
           <tbody id="staffBody"></tbody>
+        </table></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>ڕۆڵە تایبەتەکان</h2><button class="btn btn-primary" id="addRoleBtn">+ دروستکردنی ڕۆڵ</button></div>
+        <p class="muted" style="margin-top:0">ڕۆڵی نوێ دروست بکە و دیاری بکە کام بەشانی ئەم پەیجە ببینێت. دواتر لە «زیادکردنی کارمەند» هەڵیبژێرە.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>ناوی ڕۆڵ</th><th>بەشەکان</th><th>کردار</th></tr></thead>
+          <tbody id="roleBody"></tbody>
         </table></div>
       </div>
       <div class="panel">
@@ -248,6 +274,20 @@
         <small class="muted">سکرتێر تەنها نۆرە و چاتی ئەم پزیشکانە دەبینێت. لە پەیجی secretary.html دەچێتە ژوورەوە.</small>
       </div>
       <div id="permsBox"><small class="muted">دەسەڵاتە تایبەتەکان:</small><div class="perm-grid" id="staffPerms"></div></div>
+      <button class="btn btn-primary" type="submit">پاشەکەوتکردن</button>
+    </form>
+  </div>
+</div>
+
+<!-- Role modal -->
+<div class="modal hidden" id="roleModal" role="dialog" aria-modal="true" aria-labelledby="roleModalTitle">
+  <div class="modal-box">
+    <button class="modal-close" data-close="roleModal" aria-label="داخستن">×</button>
+    <h2 id="roleModalTitle">دروستکردنی ڕۆڵی نوێ</h2>
+    <form id="roleForm" class="form-grid">
+      <input type="hidden" name="roleId">
+      <label>ناوی ڕۆڵ<input name="name" required maxlength="60"></label>
+      <div><small class="muted">ئەم ڕۆڵە کام بەشانی ببینێت:</small><div class="perm-grid" id="roleAccess"></div></div>
       <button class="btn btn-primary" type="submit">پاشەکەوتکردن</button>
     </form>
   </div>
