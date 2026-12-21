@@ -88,20 +88,24 @@ function viewStaff(){
   return '<div class="grid">'+f+l+'</div>';
 }
 
+var ST={pending:'نەگەیشتووە',inside:'لای دکتۆرە',done:'تەواو بوو'};
 function viewAppts(){
   var mine=me.doctorIds||{}, docs=Object.keys(mine).map(function(i){return S.doctors[i]?Object.assign({id:i},S.doctors[i]):null;}).filter(Boolean);
   if(!docs.length) return '<div class="box"><p class="empty">هیچ دکتۆرێک بە تۆوە نەبەستراوە. ئەدمین دەبێت دیاریان بکات.</p></div>';
   var as=list(S.appts).filter(function(a){return mine[a.doctorId];}).sort(function(a,b){return (a.time||'9').localeCompare(b.time||'9');});
-  var f='<div class="box"><h2>نۆرەی نوێ (تێست)</h2><form id="af"><label>دکتۆر</label><select id="ad">'+
+  var f='<div class="box"><h2>نۆرەی نوێ</h2><form id="af"><label>دکتۆر</label><select id="ad">'+
   docs.map(function(d){return '<option value="'+d.id+'">'+esc(d.name)+'</option>';}).join('')+'</select>'+
   '<label>ناوی نەخۆش</label><input id="an" required><label>ژمارەی مۆبایل</label><input id="ap" inputmode="tel" required>'+
-  '<div style="margin-top:1rem"><button type="submit">زیادکردن</button></div></form></div>';
+  '<label>کاتی نۆرە</label><input type="datetime-local" id="at" required>'+
+  '<div style="margin-top:1rem"><button type="submit">برینی نۆرە</button></div></form></div>';
   var l='<div class="box"><h2>نۆرەکان ('+as.length+')</h2>'+(as.length?as.map(function(a){
-    var dn=S.doctors[a.doctorId]?S.doctors[a.doctorId].name:'';
-    return '<div class="row"><div class="grow"><b>'+esc(a.patientName)+'</b> <span class="tag '+(a.time?'':'wait')+'">'+(a.time?'کاتی بۆ دیاریکراوە':'چاوەڕێی کات')+'</span>'+
-    '<small>'+esc(a.phone)+' - '+esc(dn)+'</small>'+
+    var dn=S.doctors[a.doctorId]?S.doctors[a.doctorId].name:'', st=a.status||'pending';
+    var btns=Object.keys(ST).map(function(k){return '<button class="st '+(st===k?'on '+k:'')+'" data-a="status" data-id="'+a.id+'" data-s="'+k+'">'+ST[k]+'</button>';}).join('');
+    return '<div class="row"><div class="grow"><b>'+esc(a.patientName)+'</b> <span class="tag">'+(a.source==='patient'?'لە ماڵەوە':'لە لای سکرتێر')+'</span>'+
+    '<small>مۆبایل: '+esc(a.phone)+'</small><small>دکتۆر: '+esc(dn)+'</small>'+
     '<div class="apt-time"><input type="datetime-local" id="t_'+a.id+'" value="'+esc(a.time||'')+'">'+
-    '<button data-a="settime" data-id="'+a.id+'">پاشەکەوتکردن</button></div></div>'+
+    '<button class="ghost" data-a="settime" data-id="'+a.id+'">گۆڕینی کات</button></div>'+
+    '<div class="sts">'+btns+'</div></div>'+
     '<button class="del" data-a="delappt" data-id="'+a.id+'">سڕینەوە</button></div>';}).join(''):'<p class="empty">هێشتا نۆرە نییە.</p>')+'</div>';
   return '<div class="grid">'+f+l+'</div>';
 }
@@ -115,6 +119,7 @@ app.addEventListener('click',function(e){
   else if(a==='deldoc'&&confirm('ئەم دکتۆرە بسڕدرێتەوە؟')) db.ref('doctors/'+id).remove();
   else if(a==='delstaff'&&confirm('ئەم ستافە بسڕدرێتەوە؟')) db.ref('staff/'+id).remove();
   else if(a==='delappt'&&confirm('ئەم نۆرەیە بسڕدرێتەوە؟')) db.ref('appointments/'+id).remove();
+  else if(a==='status') db.ref('appointments/'+id+'/status').set(b.dataset.s);
   else if(a==='settime'){var v=document.getElementById('t_'+id).value; if(v) db.ref('appointments/'+id+'/time').set(v);}
 });
 
@@ -144,7 +149,7 @@ app.addEventListener('submit',function(e){
     db.ref('staff').push(o); e.target.reset();
   }
   if(id==='af'){
-    db.ref('appointments').push({doctorId:v('ad'),patientName:v('an'),phone:v('ap'),createdAt:Date.now()}); e.target.reset();
+    db.ref('appointments').push({doctorId:v('ad'),patientName:v('an'),phone:v('ap'),time:v('at'),status:'pending',source:'secretary',createdAt:Date.now()}); e.target.reset();
   }
 });
 function v(i){return document.getElementById(i).value.trim();}
