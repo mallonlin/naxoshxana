@@ -5,12 +5,12 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 const PERMS = [
   ['view_dashboard', 'بینینی داشبۆرد'], ['manage_doctors', 'بەڕێوەبردنی پزیشکان'], ['approve_doctors', 'پەسەندکردنی پزیشک'],
-  ['manage_appointments', 'بەڕێوەبردنی نۆرەکان'], ['manage_staff', 'بەڕێوەبردنی کارمەندان'],
+  ['manage_appointments', 'بەڕێوەبردنی چاوپێکەوتنەکان'], ['manage_staff', 'بەڕێوەبردنی کارمەندان'],
   ['manage_users', 'بەڕێوەبردنی بەکارهێنەران'], ['edit_settings', 'دەستکاری ڕێکخستنەکان']
 ];
 const ROLES = { super_admin: 'بەڕێوەبەری گشتی', manager: 'بەڕێوەبەر', receptionist: 'پێشوازی', support: 'پاڵپشتی' };
 /* Staff roles: each one opens some screens (s_*) of this same page. Built-in ones + custom ones the admin creates (saved in /roles). */
-const SECTIONS = [['s_appts', 'نۆرەکانی پزیشک'], ['s_chat', 'چات لەگەڵ نەخۆش'], ['s_meds', 'نووسینی دەرمان'], ['s_labs', 'ئەپلۆدی فەحس'], ['s_reg', 'تۆمارکردنی نەخۆشی نوێ']];
+const SECTIONS = [['s_appts', 'چاوپێکەوتنەکانی پزیشک'], ['s_chat', 'چات لەگەڵ نەخۆش'], ['s_meds', 'نووسینی دەرمان'], ['s_labs', 'ئەپلۆدی فەحس'], ['s_reg', 'تۆمارکردنی نەخۆشی نوێ']];
 const BUILTIN_STAFF = {
   secretary: { name: 'سکرتێری پزیشک', access: ['s_appts', 's_chat'] }, pharmacy: { name: 'دەرمانخانە', access: ['s_meds'] },
   lab: { name: 'تاقیگە (فەحس)', access: ['s_labs'] }, reception: { name: 'پێشوازی (تۆمارکردنی نەخۆش)', access: ['s_reg'] }
@@ -24,11 +24,11 @@ const DEFAULT_MATRIX = {
 const TABS = {
   overview: ['داشبۆردی گشتی', 'بەڕێوەبردنی تەواوی پلاتفۆرمی Nexoshxana', 'view_dashboard'],
   doctors: ['پزیشکان', 'زیادکردن، دەستکاری و پەسەندکردنی پزیشکان', 'manage_doctors'],
-  appointments: ['نۆرەکان', 'بەدواداچوون و پەسەندکردنی نۆرەی نەخۆشەکان', 'manage_appointments'],
+  appointments: ['چاوپێکەوتنەکان', 'بەدواداچوون و پەسەندکردنی چاوپێکەوتنی نەخۆشەکان', 'manage_appointments'],
   staff: ['کارمەندان و دەسەڵاتەکان', 'دیاریکردنی ڕۆڵ و دەسەڵاتی کارمەندان', 'manage_staff'],
   users: ['بەکارهێنەران', 'لیستی نەخۆش و بەکارهێنەرە تۆمارکراوەکان', 'manage_users'],
   settings: ['ڕێکخستنەکان', 'زانیاری سەرەکی پلاتفۆرم', 'edit_settings'],
-  sappts: ['نۆرەکانی پزیشک', 'زیادکردن و هەڵوەشاندنەوەی نۆرە', 's_appts'],
+  sappts: ['چاوپێکەوتنەکانی پزیشک', 'زیادکردن و هەڵوەشاندنەوەی چاوپێکەوتن', 's_appts'],
   schat: ['چات لەگەڵ نەخۆش', 'گفتوگۆ لەگەڵ نەخۆشی پزیشکەکەت', 's_chat'],
   meds: ['دەرمانی نەخۆش', 'نووسینی دەرمان بۆ هەژماری نەخۆش', 's_meds'],
   reg: ['تۆمارکردنی نەخۆش', 'دروستکردنی هەژماری نەخۆشی نوێ', 's_reg'],
@@ -141,6 +141,7 @@ auth.onAuthStateChanged(async user => {
     if (me && me.active === false) return deny('ئەم هەژمارە ڕاگیراوە.');
     S.perms = me && me.role !== 'super_admin' ? me.permissions || [] : null;
     applyAccess();
+    if (!S.perms || S.perms.includes('manage_appointments')) startDeskChat();
   } catch (e) { console.error(e); deny('دەستڕاگەیشتن ڕەتکرایەوە. دڵنیابە لە ڕێکخستنی دەسەڵاتی ئەدمین. [' + (e.code || e.message) + ']'); }
 });
 
@@ -182,7 +183,7 @@ function renderOverview() {
   const pend = S.doctors.filter(d => docStatus(d) === 'pending'), pendA = S.appointments.filter(a => a.status === 'pending').length;
   $('#overviewStats').innerHTML = [
     ['کۆی پزیشکان', S.doctors.length, `${pend.length} چاوەڕوانی پەسەندکردن`],
-    ['کۆی نۆرەکان', S.appointments.length, `${pendA} نۆرەی نوێ`],
+    ['کۆی چاوپێکەوتنەکان', S.appointments.length, `${pendA} چاوپێکەوتنی نوێ`],
     ['کارمەندان', S.staff.length, `${S.staff.filter(s => s.active !== false).length} چالاک`],
     ['بەکارهێنەران', S.users.length, 'نەخۆشە تۆمارکراوەکان']
   ].map(([t, n, s]) => `<div class="stat-card"><small>${t}</small><b>${n}</b><span class="trend">${s}</span></div>`).join('');
@@ -208,7 +209,7 @@ function renderAppointments() {
   $('#appointmentsBody').innerHTML = list.length ? list.map(a => `<tr><td><b>${esc(a.patientName || a.patientId || '—')}</b></td><td>${esc(a.doctorName || a.doctorId || '—')}</td>
     <td>${esc(a.date || '—')} · ${esc(a.time || '—')}</td><td>${esc(a.reason || '—')}</td><td>${badge(APPT, a.status || 'pending')}</td>
     <td class="actions-cell">${a.status === 'pending' || !a.status ? btn('primary', 'confirmAppt', a.id, 'پەسەند') : ''}${a.status !== 'cancelled' ? btn('danger', 'cancelAppt', a.id, 'هەڵوەشاندنەوە') : ''}</td></tr>`).join('')
-    : empty(6, 'هیچ نۆرەیەک نییە.');
+    : empty(6, 'هیچ چاوپێکەوتنێک نییە.');
 }
 
 const docIds = s => Array.isArray(s.doctorIds) ? s.doctorIds : [];
@@ -246,9 +247,10 @@ const actions = {
     if (S.staff.some(s => s.role === id)) return toast('کارمەند بەم ڕۆڵە هەیە، سەرەتا بیگۆڕە', true);
     if (await confirmBox('ئەم ڕۆڵە دەسڕدرێتەوە. دڵنیایت؟')) run(async () => { await db.ref('roles/' + id).remove(); delete S.customRoles[id]; drawRoleOptions(); }, 'ڕۆڵ سڕایەوە');
   },
-  sConfirm: id => run(() => db.ref('appointments/' + id).update({ status: 'confirmed' }), 'نۆرەکە پەسەند کرا'),
-  sCancel: async id => { if (await confirmBox('ئەم نۆرەیە هەڵبوەشێنرێتەوە؟')) run(() => db.ref('appointments/' + id).update({ status: 'cancelled' }), 'نۆرەکە هەڵوەشێنرایەوە'); },
-  sDelete: async id => { if (sFind(id) && await confirmBox('ئەم نۆرەیە بۆ هەمیشە دەسڕدرێتەوە؟')) run(() => db.ref('appointments/' + id).remove(), 'نۆرە سڕایەوە'); },
+  sNote: id => { const a = sFind(id); if (!a) return; const note = prompt('پزیشک چی وت؟ (تێبینی سەردان)', a.note || ''); if (note !== null) run(() => db.ref('appointments/' + id).update({ note: note.trim() }), 'تێبینی پاشەکەوت کرا'); },
+  sConfirm: id => run(() => db.ref('appointments/' + id).update({ status: 'confirmed' }), 'چاوپێکەوتنەکە پەسەند کرا'),
+  sCancel: async id => { if (await confirmBox('ئەم چاوپێکەوتنە هەڵبوەشێنرێتەوە؟')) run(() => db.ref('appointments/' + id).update({ status: 'cancelled' }), 'چاوپێکەوتنەکە هەڵوەشێنرایەوە'); },
+  sDelete: async id => { if (sFind(id) && await confirmBox('ئەم چاوپێکەوتنە بۆ هەمیشە دەسڕدرێتەوە؟')) run(() => db.ref('appointments/' + id).remove(), 'چاوپێکەوتن سڕایەوە'); },
   medDel: async id => { if (await confirmBox('ئەم دەرمانە بسڕدرێتەوە؟')) run(() => db.ref('medicines/' + $('#medPatient').value + '/' + id).remove(), 'دەرمان سڕایەوە'); },
   labDel: async id => { if (await confirmBox('ئەم فەحسە بسڕدرێتەوە؟')) run(() => db.ref('labResults/' + $('#labPatient').value + '/' + id).remove(), 'فەحس سڕایەوە'); },
   approveDoctor: id => run(async () => { const d = { approved: true, status: 'approved' }; await db.ref('doctors/' + id).update(d); patch('doctors', id, d); }, 'پزیشک پەسەند کرا'),
@@ -260,8 +262,8 @@ const actions = {
     f.querySelectorAll('[name=workDay]').forEach(c => (c.checked = Object.values(d.workDays || {}).map(Number).includes(Number(c.value))));
     $('#doctorModalTitle').textContent = 'دەستکاریکردنی پزیشک'; openModal('doctorModal');
   },
-  confirmAppt: id => setAppt(id, 'confirmed', 'نۆرەکە پەسەند کرا'),
-  cancelAppt: async id => { if (await confirmBox('ئەم نۆرەیە هەڵبوەشێنرێتەوە؟')) setAppt(id, 'cancelled', 'نۆرەکە هەڵوەشێنرایەوە'); },
+  confirmAppt: id => setAppt(id, 'confirmed', 'چاوپێکەوتنەکە پەسەند کرا'),
+  cancelAppt: async id => { if (await confirmBox('ئەم چاوپێکەوتنە هەڵبوەشێنرێتەوە؟')) setAppt(id, 'cancelled', 'چاوپێکەوتنەکە هەڵوەشێنرایەوە'); },
   editStaff: id => {
     drawRoleOptions(); const s = find('staff', id), f = $('#staffForm');
     f.staffId.value = s.id; f.name.value = s.name || ''; f.password.value = s.password || ''; f.role.value = s.role; f.active.value = String(s.active !== false);
@@ -304,7 +306,7 @@ async function startStaff(me) {
 function renderSAppts() {
   const list = Object.values(S.sAppts).flat().sort((a, b) => ((b.date || '') + (b.time || '')).localeCompare((a.date || '') + (a.time || '')));
   $('#sApptBody').innerHTML = list.length ? list.map(a => `<tr><td><b>${esc(a.patientName || a.patientId || '—')}</b></td><td>${esc(a.doctorName || docName(a.doctorId))}</td><td>${esc(a.date || '—')} · ${esc(a.time || '—')}</td><td>${esc(a.reason || '—')}</td><td>${badge(APPT, a.status || 'pending')}</td>
-    <td class="actions-cell">${a.status !== 'confirmed' ? btn('primary', 'sConfirm', a.id, 'پەسەند') : ''}${a.status !== 'cancelled' ? btn('outline', 'sCancel', a.id, 'هەڵوەشاندنەوە') : ''}${btn('danger', 'sDelete', a.id, 'سڕینەوە')}</td></tr>`).join('') : empty(6, 'هیچ نۆرەیەک نییە.');
+    <td class="actions-cell">${a.status !== 'confirmed' ? btn('primary', 'sConfirm', a.id, 'پەسەند') : ''}${a.status !== 'cancelled' ? btn('outline', 'sCancel', a.id, 'هەڵوەشاندنەوە') : ''}${btn('outline', 'sNote', a.id, 'تێبینی') + btn('danger', 'sDelete', a.id, 'سڕینەوە')}</td></tr>`).join('') : empty(6, 'هیچ چاوپێکەوتنێک نییە.');
 }
 const sFind = id => Object.values(S.sAppts).flat().find(a => a.id === id);
 $('#addSApptBtn').onclick = () => { $('#sApptForm').reset(); openModal('sApptModal'); };
@@ -318,7 +320,7 @@ $('#sApptForm').onsubmit = async e => {
     const data = { patientId: p.id, patientName: p.name || p.email || '', doctorId: did, doctorName: docName(did), date, slot, time: 'ژمارە ' + slot, reason: f.reason.value.trim(), status: 'confirmed', createdBy: S.staffMe.id, createdAt: ts() };
     const r = await ref.transaction(cur => (!cur || cur.status === 'cancelled') ? data : undefined, undefined, false);
     if (!r.committed) throw new Error('ئەم ژمارەیە گیراوە');
-  }, 'نۆرە زیاد کرا')) closeModal('sApptModal');
+  }, 'چاوپێکەوتن زیاد کرا')) closeModal('sApptModal');
 };
 
 /* secretary: chat — chats/<doctorId>/<patientId>/{patientName,lastText,lastAt,messages} */
@@ -416,17 +418,25 @@ $('#roleForm').onsubmit = async e => {
 };
 
 /* ---------- Forms ---------- */
+let doctorPhoto = '';
+{ const label = document.createElement('label'); label.innerHTML = 'وێنەی پزیشک<input type="file" name="photoFile" accept="image/*">';
+  const bio = $('#doctorForm').bio; (bio.closest('label') || bio).before(label);
+  $('#doctorForm').photoFile.onchange = async e => { const file = e.target.files[0]; if (!file) return;
+    const img = await createImageBitmap(file), k = Math.min(1, 320 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+    cv.width = img.width * k; cv.height = img.height * k; cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    doctorPhoto = cv.toDataURL('image/jpeg', 0.8); };
+  $('#doctorForm').addEventListener('reset', () => (doctorPhoto = '')); }
 const WEEK = [[6, 'شەممە'], [0, 'یەکشەممە'], [1, 'دووشەممە'], [2, 'سێشەممە'], [3, 'چوارشەممە'], [4, 'پێنجشەممە'], [5, 'هەینی']];
 { const bio = $('#doctorForm').bio, box = document.createElement('fieldset');
   box.innerHTML = '<legend>ڕۆژەکانی دەوام</legend>' + WEEK.map(([v, n]) => `<span style="display:inline-block;margin:4px 8px"><input type="checkbox" name="workDay" value="${v}"> ${n}</span>`).join('');
   (bio.closest('label') || bio).after(box); }
 { const f = $('#sApptForm'), label = document.createElement('label');
-  label.innerHTML = 'ژمارەی نۆرە (١ - ٤٠)<input name="slot" type="number" min="1" max="40" required>';
+  label.innerHTML = 'ژمارەی چاوپێکەوتن (١ - ٤٠)<input name="slot" type="number" min="1" max="40" required>';
   const t = f.time.closest('label') || f.time; t.before(label); t.style.display = 'none'; f.time.required = false; }
 $('#addDoctorBtn').onclick = () => { $('#doctorForm').reset(); $('#doctorForm').docId.value = ''; $('#doctorModalTitle').textContent = 'زیادکردنی پزیشکی نوێ'; openModal('doctorModal'); };
 $('#doctorForm').onsubmit = async e => {
   e.preventDefault(); const f = e.target, id = f.docId.value, approved = f.approved.checked;
-  const data = { name: f.name.value.trim(), email: f.email.value.trim(), specialty: f.specialty.value.trim(), fee: Number(f.fee.value), bio: f.bio.value.trim(), approved, status: approved ? 'approved' : 'pending', workDays: [...f.querySelectorAll('[name=workDay]:checked')].map(c => Number(c.value)) };
+  const data = { name: f.name.value.trim(), email: f.email.value.trim(), specialty: f.specialty.value.trim(), fee: Number(f.fee.value), bio: f.bio.value.trim(), approved, status: approved ? 'approved' : 'pending', ...(doctorPhoto ? { photo: doctorPhoto } : {}), workDays: [...f.querySelectorAll('[name=workDay]:checked')].map(c => Number(c.value)) };
   if (await run(async () => {
     if (id) { await db.ref('doctors/' + id).update(data); patch('doctors', id, data); }
     else { const r = db.ref('doctors').push(); await r.set({ ...data, createdAt: ts() }); S.doctors.unshift({ id: r.key, ...data }); }
@@ -474,3 +484,20 @@ $('#userSearch').oninput = renderUsers;
 $('#refreshBtn').onclick = async () => { if (S.staffMe) return; await loadAll(); toast('داتاکان نوێکرانەوە'); };
 
 const fo = document.querySelector('footer'); if (fo) fo.textContent = 'Nexoshxana Admin · v5';
+
+/* ---------- Reception chat: chats/reception/<patientId> ---------- */
+function startDeskChat() {
+  if ($('#deskBtn')) return;
+  document.body.insertAdjacentHTML('beforeend', '<button id="deskBtn" style="position:fixed;bottom:20px;left:20px;z-index:90;padding:12px 18px;border:0;border-radius:30px;background:#69e0c0;color:#062434;font-weight:700;cursor:pointer">💬 چاتی پرسگە</button><div id="deskBox" style="display:none;position:fixed;bottom:75px;left:20px;z-index:90;width:min(340px,90vw);max-height:70vh;overflow:auto;background:#0d2a3c;color:#fff;border-radius:16px;padding:12px;box-shadow:0 10px 40px #0008"><select id="deskWho" style="width:100%;padding:9px"></select><div id="deskMsgs" style="height:260px;overflow:auto;margin:8px 0"></div><form id="deskForm" style="display:flex;gap:6px"><input id="deskInput" maxlength="1000" autocomplete="off" style="flex:1;min-width:0;padding:9px"><button>ناردن</button></form></div>');
+  let all = {}, pid = '';
+  const draw = () => { const box = $('#deskMsgs'); box.innerHTML = Object.values(all[pid]?.messages || {}).map(m => `<p style="margin:6px 0;text-align:${m.from === 'patient' ? 'start' : 'end'}">${esc(m.text)}</p>`).join(''); box.scrollTop = box.scrollHeight; };
+  db.ref('chats/reception').on('value', s => { all = s.val() || {};
+    const ids = Object.keys(all).sort((a, b) => (all[b].lastAt || 0) - (all[a].lastAt || 0));
+    if (!all[pid]) pid = ids[0] || '';
+    $('#deskWho').innerHTML = ids.map(i => `<option value="${esc(i)}">${esc(all[i].patientName || i)}</option>`).join(''); $('#deskWho').value = pid; draw(); });
+  $('#deskBtn').onclick = () => { const b = $('#deskBox'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; draw(); };
+  $('#deskWho').onchange = e => { pid = e.target.value; draw(); };
+  $('#deskForm').onsubmit = async e => { e.preventDefault(); const text = $('#deskInput').value.trim(); if (!text || !pid) return; $('#deskInput').value = '';
+    const base = db.ref('chats/reception/' + pid);
+    await base.child('messages').push({ from: 'reception', text, at: ts() }); await base.update({ lastText: text, lastAt: ts() }); };
+}
