@@ -258,7 +258,7 @@ const actions = {
   deleteDoctor: async id => { if (await confirmBox('ئەم پزیشکە بۆ هەمیشە دەسڕدرێتەوە. دڵنیایت؟')) run(async () => { await db.ref('doctors/' + id).remove(); remove('doctors', id); }, 'پزیشک سڕایەوە'); },
   editDoctor: id => {
     const d = find('doctors', id), f = $('#doctorForm'); f.reset();
-    f.docId.value = d.id; f.name.value = d.name || ''; f.email.value = d.email || ''; f.specialty.value = d.specialty || ''; f.fee.value = d.fee ?? ''; f.bio.value = d.bio || ''; f.approved.checked = docStatus(d) === 'approved';
+    f.docId.value = d.id; f.name.value = d.name || ''; f.email.value = d.email || ''; f.specialty.value = d.specialty || ''; f.fee.value = d.fee ?? ''; f.bio.value = d.bio || ''; showPhoto(d.photo); f.approved.checked = docStatus(d) === 'approved';
     f.querySelectorAll('[name=workDay]').forEach(c => (c.checked = Object.values(d.workDays || {}).map(Number).includes(Number(c.value))));
     $('#doctorModalTitle').textContent = 'دەستکاریکردنی پزیشک'; openModal('doctorModal');
   },
@@ -419,13 +419,14 @@ $('#roleForm').onsubmit = async e => {
 
 /* ---------- Forms ---------- */
 let doctorPhoto = '';
-{ const label = document.createElement('label'); label.innerHTML = 'وێنەی پزیشک<input type="file" name="photoFile" accept="image/*">';
+{ const label = document.createElement('label'); label.innerHTML = 'وێنەی پزیشک<input type="file" name="photoFile" accept="image/*"><img id="photoPreview" alt="" style="display:none;width:110px;height:110px;object-fit:cover;border-radius:50%;margin-top:8px">';
   const bio = $('#doctorForm').bio; (bio.closest('label') || bio).before(label);
   $('#doctorForm').photoFile.onchange = async e => { const file = e.target.files[0]; if (!file) return;
     const img = await createImageBitmap(file), k = Math.min(1, 320 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
     cv.width = img.width * k; cv.height = img.height * k; cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-    doctorPhoto = cv.toDataURL('image/jpeg', 0.8); };
-  $('#doctorForm').addEventListener('reset', () => (doctorPhoto = '')); }
+    doctorPhoto = cv.toDataURL('image/jpeg', 0.8); showPhoto(doctorPhoto); };
+  $('#doctorForm').addEventListener('reset', () => { doctorPhoto = ''; showPhoto(''); }); }
+function showPhoto(src) { const img = $('#photoPreview'); img.src = src || ''; img.style.display = src ? 'block' : 'none'; }
 const WEEK = [[6, 'شەممە'], [0, 'یەکشەممە'], [1, 'دووشەممە'], [2, 'سێشەممە'], [3, 'چوارشەممە'], [4, 'پێنجشەممە'], [5, 'هەینی']];
 { const bio = $('#doctorForm').bio, box = document.createElement('fieldset');
   box.innerHTML = '<legend>ڕۆژەکانی دەوام</legend>' + WEEK.map(([v, n]) => `<span style="display:inline-block;margin:4px 8px"><input type="checkbox" name="workDay" value="${v}"> ${n}</span>`).join('');
