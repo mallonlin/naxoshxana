@@ -8,16 +8,18 @@ const PERMS = [
   ['manage_appointments', 'بەڕێوەبردنی نۆرەکان'], ['manage_staff', 'بەڕێوەبردنی کارمەندان'],
   ['manage_users', 'بەڕێوەبردنی بەکارهێنەران'], ['edit_settings', 'دەستکاری ڕێکخستنەکان']
 ];
-const ROLES = { super_admin: 'بەڕێوەبەری گشتی', manager: 'بەڕێوەبەر', receptionist: 'پێشوازی', support: 'پاڵپشتی', secretary: 'سکرتێری پزیشک', pharmacy: 'دەرمانخانە', lab: 'تاقیگە (فەحس)' };
-const STAFF_ROLES = { secretary: ['s_appts', 's_chat'], pharmacy: ['s_meds'], lab: ['s_labs'] };
-const SIMPLE = Object.keys(STAFF_ROLES);
-const STAFF_LABEL = { secretary: 'نۆرە و چات', pharmacy: 'دەرمانی نەخۆش', lab: 'ئەپلۆدی فەحس' };
+const ROLES = { super_admin: 'بەڕێوەبەری گشتی', manager: 'بەڕێوەبەر', receptionist: 'پێشوازی', support: 'پاڵپشتی' };
+/* Staff roles: each one opens some screens (s_*) of this same page. Built-in ones + custom ones the admin creates (saved in /roles). */
+const SECTIONS = [['s_appts', 'نۆرەکانی پزیشک'], ['s_chat', 'چات لەگەڵ نەخۆش'], ['s_meds', 'نووسینی دەرمان'], ['s_labs', 'ئەپلۆدی فەحس'], ['s_reg', 'تۆمارکردنی نەخۆشی نوێ']];
+const BUILTIN_STAFF = {
+  secretary: { name: 'سکرتێری پزیشک', access: ['s_appts', 's_chat'] }, pharmacy: { name: 'دەرمانخانە', access: ['s_meds'] },
+  lab: { name: 'تاقیگە (فەحس)', access: ['s_labs'] }, reception: { name: 'پێشوازی (تۆمارکردنی نەخۆش)', access: ['s_reg'] }
+};
 const DEFAULT_MATRIX = {
   super_admin: PERMS.map(p => p[0]),
   manager: ['view_dashboard', 'manage_doctors', 'approve_doctors', 'manage_appointments', 'manage_users'],
   receptionist: ['view_dashboard', 'manage_appointments'],
-  support: ['view_dashboard', 'manage_users'],
-  secretary: []
+  support: ['view_dashboard', 'manage_users']
 };
 const TABS = {
   overview: ['داشبۆردی گشتی', 'بەڕێوەبردنی تەواوی پلاتفۆرمی Nexoshxana', 'view_dashboard'],
@@ -29,12 +31,18 @@ const TABS = {
   sappts: ['نۆرەکانی پزیشک', 'زیادکردن و هەڵوەشاندنەوەی نۆرە', 's_appts'],
   schat: ['چات لەگەڵ نەخۆش', 'گفتوگۆ لەگەڵ نەخۆشی پزیشکەکەت', 's_chat'],
   meds: ['دەرمانی نەخۆش', 'نووسینی دەرمان بۆ هەژماری نەخۆش', 's_meds'],
+  reg: ['تۆمارکردنی نەخۆش', 'دروستکردنی هەژماری نەخۆشی نوێ', 's_reg'],
   labs: ['فەحسەکان', 'ئەپلۆدی ئەنجامی تاقیگە بۆ هەژماری نەخۆش', 's_labs']
 };
 const APPT = { pending: ['چاوەڕوان', 'warn'], confirmed: ['پشتڕاستکراو', 'ok'], cancelled: ['هەڵوەشاوە', 'bad'] };
 const DOC = { pending: ['چاوەڕوان', 'warn'], approved: ['پەسەندکراو', 'ok'], rejected: ['ناچالاک', 'bad'] };
 
-const S = { doctors: [], appointments: [], users: [], staff: [], matrix: structuredClone(DEFAULT_MATRIX), perms: null };
+const S = { customRoles: {}, doctors: [], appointments: [], users: [], staff: [], matrix: structuredClone(DEFAULT_MATRIX), perms: null };
+const staffRoles = () => ({ ...BUILTIN_STAFF, ...S.customRoles });
+const isStaffRole = r => !!staffRoles()[r];
+const roleName = r => ROLES[r] || staffRoles()[r]?.name || r;
+const needsDoctor = r => (staffRoles()[r]?.access || []).some(a => a === 's_appts' || a === 's_chat');
+const accessLabel = r => (staffRoles()[r]?.access || []).map(a => (SECTIONS.find(x => x[0] === a) || [])[1]).filter(Boolean).join('، ');
 const can = k => k.startsWith('s_') ? !!S.perms && S.perms.includes(k) : (!S.perms || S.perms.includes(k));
 const docStatus = d => d.status || (d.approved ? 'approved' : 'pending');
 const money = v => Number.isFinite(Number(v)) && v !== '' && v != null ? Number(v).toLocaleString() : '—';
@@ -93,10 +101,12 @@ $('#loginForm').onsubmit = async e => {
 $('#logoutBtn').onclick = async () => { sessionStorage.removeItem('staffId'); offs.forEach(f => f()); await auth.signOut(); location.reload(); };
 const deny = async msg => { await auth.signOut(); $('#loginError').textContent = msg; };
 
+const loadCustomRoles = async () => { try { S.customRoles = Object.fromEntries(rows(await db.ref('roles').get()).map(r => [r.id, r])); } catch { S.customRoles = {}; } };
 async function staffLogin(name, pass) {
   if (!auth.currentUser) await auth.signInAnonymously();
+  await loadCustomRoles();
   const snap = await db.ref('staff').get();
-  const m = rows(snap).find(s => SIMPLE.includes(s.role) && s.active !== false && s.name === name && s.password === pass);
+  const m = rows(snap).find(s => isStaffRole(s.role) && s.active !== false && s.name === name && s.password === pass);
   if (!m) throw new Error('bad');
   sessionStorage.setItem('staffId', m.id); await startStaff(m);
 }
@@ -105,7 +115,7 @@ auth.onAuthStateChanged(async user => {
   if (!user) return showLogin();
   if (user.isAnonymous) {
     const sid = sessionStorage.getItem('staffId'); if (!sid) return showLogin(); if (S.staffMe) return;
-    try { const s = await db.ref('staff/' + sid).get(), v = s.val(); if (s.exists() && v.active !== false && SIMPLE.includes(v.role)) await startStaff({ id: sid, ...v }); else showLogin(); } catch { showLogin(); }
+    try { await loadCustomRoles(); const s = await db.ref('staff/' + sid).get(), v = s.val(); if (s.exists() && v.active !== false && isStaffRole(v.role)) await startStaff({ id: sid, ...v }); else showLogin(); } catch { showLogin(); }
     return;
   }
   try {
@@ -135,6 +145,7 @@ async function loadAll() {
     safe(db.ref('staff').get(), null), safe(db.ref('settings/roles').get(), null), safe(db.ref('settings/platform').get(), null)
   ]);
   S.staff = st ? rows(st) : [];
+  await loadCustomRoles();
   if (roles?.exists() && roles.val().matrix) {
     const m = roles.val().matrix; S.matrix = structuredClone(DEFAULT_MATRIX);
     Object.keys(ROLES).forEach(r => { if (r !== 'super_admin') S.matrix[r] = Array.isArray(m[r]) ? m[r] : []; });
@@ -143,7 +154,7 @@ async function loadAll() {
   f.siteName.value = p.siteName || ''; f.contactEmail.value = p.contactEmail || ''; f.contactPhone.value = p.contactPhone || '';
   renderAll();
 }
-function renderAll() { renderOverview(); renderDoctors(); renderAppointments(); renderStaff(); renderMatrix(); renderUsers(); }
+function renderAll() { renderRoles(); renderOverview(); renderDoctors(); renderAppointments(); renderStaff(); renderMatrix(); renderUsers(); }
 
 async function run(fn, ok) {
   try { await fn(); toast(ok); renderAll(); return true; }
@@ -191,15 +202,15 @@ const docIds = s => Array.isArray(s.doctorIds) ? s.doctorIds : [];
 const docNames = s => docIds(s).map(id => (S.doctors.find(d => d.id === id) || {}).name || '؟').join('، ');
 function renderStaff() {
   const q = $('#staffSearch').value.trim().toLowerCase();
-  const list = S.staff.filter(s => [s.name, docNames(s), ROLES[s.role]].join(' ').toLowerCase().includes(q));
-  $('#staffBody').innerHTML = list.length ? list.map(s => `<tr><td><b>${esc(s.name)}</b></td><td>${esc(docNames(s)) || '—'}</td><td><span class="badge badge-info">${esc(ROLES[s.role] || s.role)}</span></td>
-    <td>${STAFF_LABEL[s.role] || (s.permissions || []).length + ' دەسەڵات'}</td><td>${s.active !== false ? '<span class="badge badge-ok">چالاک</span>' : '<span class="badge badge-bad">ڕاگیراو</span>'}</td>
+  const list = S.staff.filter(s => [s.name, docNames(s), roleName(s.role)].join(' ').toLowerCase().includes(q));
+  $('#staffBody').innerHTML = list.length ? list.map(s => `<tr><td><b>${esc(s.name)}</b></td><td>${esc(docNames(s)) || '—'}</td><td><span class="badge badge-info">${esc(roleName(s.role))}</span></td>
+    <td>${isStaffRole(s.role) ? esc(accessLabel(s.role)) : (s.permissions || []).length + ' دەسەڵات'}</td><td>${s.active !== false ? '<span class="badge badge-ok">چالاک</span>' : '<span class="badge badge-bad">ڕاگیراو</span>'}</td>
     <td class="actions-cell">${btn('outline', 'editStaff', s.id, 'دەستکاری')}${btn('outline', 'toggleStaff', s.id, s.active !== false ? 'ڕاگرتن' : 'چالاککردن')}${btn('danger', 'deleteStaff', s.id, 'سڕینەوە')}</td></tr>`).join('')
     : empty(6, 'هیچ کارمەندێک نییە.');
 }
 
 function renderMatrix() {
-  $('#matrixBody').innerHTML = PERMS.map(([k, label]) => `<tr><td><b>${label}</b></td>${Object.keys(ROLES).filter(r => !SIMPLE.includes(r)).map(r =>
+  $('#matrixBody').innerHTML = PERMS.map(([k, label]) => `<tr><td><b>${label}</b></td>${Object.keys(ROLES).map(r =>
     `<td style="text-align:center"><input type="checkbox" class="matrix-check" data-role="${r}" data-perm="${k}" aria-label="${esc(ROLES[r])} — ${label}" ${S.matrix[r].includes(k) ? 'checked' : ''} ${r === 'super_admin' ? 'disabled' : ''}></td>`).join('')}</tr>`).join('');
 }
 
@@ -217,6 +228,11 @@ const patch = (list, id, data) => Object.assign(find(list, id), data);
 const remove = (list, id) => (S[list] = S[list].filter(x => x.id !== id));
 
 const actions = {
+  editRole: id => { const r = S.customRoles[id], f = $('#roleForm'); f.roleId.value = id; f.name.value = r.name; drawRoleAccess(r.access || []); $('#roleModalTitle').textContent = 'دەستکاریکردنی ڕۆڵ'; openModal('roleModal'); },
+  deleteRole: async id => {
+    if (S.staff.some(s => s.role === id)) return toast('کارمەند بەم ڕۆڵە هەیە، سەرەتا بیگۆڕە', true);
+    if (await confirmBox('ئەم ڕۆڵە دەسڕدرێتەوە. دڵنیایت؟')) run(async () => { await db.ref('roles/' + id).remove(); delete S.customRoles[id]; drawRoleOptions(); }, 'ڕۆڵ سڕایەوە');
+  },
   sConfirm: id => run(() => db.ref('appointments/' + id).update({ status: 'confirmed' }), 'نۆرەکە پەسەند کرا'),
   sCancel: async id => { if (await confirmBox('ئەم نۆرەیە هەڵبوەشێنرێتەوە؟')) run(() => db.ref('appointments/' + id).update({ status: 'cancelled' }), 'نۆرەکە هەڵوەشێنرایەوە'); },
   sDelete: async id => { if (sFind(id) && await confirmBox('ئەم نۆرەیە بۆ هەمیشە دەسڕدرێتەوە؟')) run(() => db.ref('appointments/' + id).remove(), 'نۆرە سڕایەوە'); },
@@ -233,7 +249,7 @@ const actions = {
   confirmAppt: id => setAppt(id, 'confirmed', 'نۆرەکە پەسەند کرا'),
   cancelAppt: async id => { if (await confirmBox('ئەم نۆرەیە هەڵبوەشێنرێتەوە؟')) setAppt(id, 'cancelled', 'نۆرەکە هەڵوەشێنرایەوە'); },
   editStaff: id => {
-    const s = find('staff', id), f = $('#staffForm');
+    drawRoleOptions(); const s = find('staff', id), f = $('#staffForm');
     f.staffId.value = s.id; f.name.value = s.name || ''; f.password.value = s.password || ''; f.role.value = s.role; f.active.value = String(s.active !== false);
     drawDoctorSelects(docIds(s)); drawPerms(s.permissions || []); toggleRoleBoxes(); $('#staffModalTitle').textContent = 'دەستکاریکردنی کارمەند'; openModal('staffModal');
   },
@@ -252,22 +268,22 @@ const fillPatients = (sel, q = '') => { const keep = $(sel).value; $(sel).innerH
 S.patients = []; S.staffMe = null; S.sAppts = {}; S.chats = {}; S.chat = null;
 
 async function startStaff(me) {
-  S.staffMe = me; S.perms = STAFF_ROLES[me.role];
+  S.staffMe = me; S.perms = staffRoles()[me.role].access;
   const [d, u] = await Promise.all([db.ref('doctors').get(), db.ref('users').get()]);
   const ids = docIds(me);
-  S.doctors = rows(d).filter(x => me.role !== 'secretary' || ids.includes(x.id));
+  S.doctors = rows(d).filter(x => !needsDoctor(me.role) || ids.includes(x.id));
   S.patients = rows(u).filter(x => (x.role || 'patient') === 'patient');
-  $('#adminEmail').textContent = me.name; $('#adminEmail').dir = 'auto'; $('#meRole').textContent = ROLES[me.role] + (me.role === 'secretary' ? ' · ' + S.doctors.map(x => x.name).join('، ') : '');
+  $('#adminEmail').textContent = me.name; $('#adminEmail').dir = 'auto'; $('#meRole').textContent = roleName(me.role) + (needsDoctor(me.role) && S.doctors.length ? ' · ' + S.doctors.map(x => x.name).join('، ') : '');
   $('#refreshBtn').classList.add('hidden');
   $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden');
   ['#sApptPatient', '#newChatPatient', '#medPatient', '#labPatient'].forEach(s => fillPatients(s));
   $('#sApptDoctor').innerHTML = S.doctors.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
-  if (me.role === 'secretary') ids.forEach(did => {
+  if (needsDoctor(me.role)) ids.forEach(did => {
     const r = db.ref('appointments').orderByChild('doctorId').equalTo(did), cb = r.on('value', s => { S.sAppts[did] = rows(s); renderSAppts(); });
     const c = db.ref('chats/' + did), cb2 = c.on('value', s => { S.chats[did] = s.val() || {}; renderChatList(); });
     offs.push(() => r.off('value', cb), () => c.off('value', cb2));
   });
-  applyAccess(); loadMeds(); loadLabs();
+  applyAccess(); loadMeds(); loadLabs(); renderRegList();
 }
 
 /* secretary: appointments */
@@ -305,6 +321,22 @@ $('#sendForm').onsubmit = async e => {
   const { did, pid, pname } = S.chat, base = db.ref(`chats/${did}/${pid}`);
   try { await base.child('messages').push({ from: 'secretary', text, at: ts(), by: S.staffMe.id }); await base.update({ patientName: pname, patientId: pid, doctorId: did, lastText: text, lastAt: ts() }); }
   catch (err) { toast('نەتوانرا بنێردرێت: ' + err.message, true); }
+};
+
+/* reception: create patient accounts (users/<id> role=patient, name + phone) */
+const normPhone = v => String(v || '').replace(/[^\d+]/g, '');
+function renderRegList() {
+  const q = $('#regSearch').value.trim().toLowerCase();
+  const l = S.patients.filter(p => [p.name, p.phone].join(' ').toLowerCase().includes(q)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 100);
+  $('#regBody').innerHTML = l.length ? l.map(p => `<tr><td><b>${esc(p.name || '—')}</b></td><td dir="ltr">${esc(p.phone || '—')}</td><td>${esc(fmtDate(p.createdAt))}</td></tr>`).join('') : empty(3, 'هیچ نەخۆشێک نییە.');
+}
+$('#regSearch').oninput = renderRegList;
+$('#regForm').onsubmit = async e => {
+  e.preventDefault(); const f = e.target, name = f.name.value.trim(), phone = normPhone(f.phone.value);
+  if (phone.length < 7) return toast('ژمارەی تەلەفۆن دروست نییە', true);
+  if (S.patients.some(p => normPhone(p.phone) === phone)) return toast('ئەم ژمارەیە پێشتر تۆمار کراوە', true);
+  const r = db.ref('users').push(), p = { name, phone, role: 'patient', createdBy: S.staffMe.id };
+  if (await run(async () => { await r.set({ ...p, createdAt: ts() }); S.patients.unshift({ id: r.key, ...p, createdAt: Date.now() }); ['#sApptPatient', '#newChatPatient', '#medPatient', '#labPatient'].forEach(s => fillPatients(s)); renderRegList(); }, 'نەخۆش تۆمار کرا')) f.reset();
 };
 
 /* pharmacy: medicines/<patientId>/<id> */
@@ -348,6 +380,20 @@ $('#labForm').onsubmit = async e => {
 };
 document.addEventListener('click', e => { const i = e.target.closest('.lab-img'); if (i) { $('#imgBig').src = i.src; openModal('imgModal'); } });
 
+/* ---------- Custom roles ---------- */
+function renderRoles() {
+  const l = Object.entries(S.customRoles);
+  $('#roleBody').innerHTML = l.length ? l.map(([id, r]) => `<tr><td><b>${esc(r.name)}</b></td><td>${esc(accessLabel(id)) || '—'}</td><td class="actions-cell">${btn('outline', 'editRole', id, 'دەستکاری')}${btn('danger', 'deleteRole', id, 'سڕینەوە')}</td></tr>`).join('') : empty(3, 'هیچ ڕۆڵێکی تایبەت دروست نەکراوە.');
+}
+const drawRoleAccess = sel => ($('#roleAccess').innerHTML = SECTIONS.map(([k, l]) => `<label class="perm-check"><input type="checkbox" name="access" value="${k}" ${sel.includes(k) ? 'checked' : ''}><span>${l}</span></label>`).join(''));
+$('#addRoleBtn').onclick = () => { $('#roleForm').reset(); $('#roleForm').roleId.value = ''; drawRoleAccess([]); $('#roleModalTitle').textContent = 'دروستکردنی ڕۆڵی نوێ'; openModal('roleModal'); };
+$('#roleForm').onsubmit = async e => {
+  e.preventDefault(); const f = e.target, id = f.roleId.value, access = $$('input[name="access"]:checked', f).map(c => c.value), name = f.name.value.trim();
+  if (!access.length) return toast('لانیکەم یەک بەش هەڵبژێرە', true);
+  if (Object.values(staffRoles()).some((r, i) => r.name === name && Object.keys(staffRoles())[i] !== id)) return toast('ئەم ناوە پێشتر هەیە', true);
+  if (await run(async () => { const key = id || db.ref('roles').push().key; await db.ref('roles/' + key).update({ name, access, ...(id ? {} : { createdAt: ts() }) }); S.customRoles[key] = { id: key, name, access }; drawRoleOptions(); }, 'ڕۆڵ پاشەکەوت کرا')) closeModal('roleModal');
+};
+
 /* ---------- Forms ---------- */
 $('#addDoctorBtn').onclick = () => { $('#doctorForm').reset(); $('#doctorForm').docId.value = ''; $('#doctorModalTitle').textContent = 'زیادکردنی پزیشکی نوێ'; openModal('doctorModal'); };
 $('#doctorForm').onsubmit = async e => {
@@ -359,19 +405,20 @@ $('#doctorForm').onsubmit = async e => {
   }, 'زانیاری پزیشک پاشەکەوت کرا')) closeModal('doctorModal');
 };
 
-$('#staffRole').innerHTML = Object.entries(ROLES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+const drawRoleOptions = () => { const keep = $('#staffRole').value; $('#staffRole').innerHTML = [...Object.entries(ROLES).map(([k, v]) => [k, v]), ...Object.entries(staffRoles()).map(([k, r]) => [k, r.name])].map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join(''); if (keep) $('#staffRole').value = keep; };
+drawRoleOptions();
 const drawPerms = sel => ($('#staffPerms').innerHTML = PERMS.map(([k, l]) => `<label class="perm-check"><input type="checkbox" name="perms" value="${k}" ${sel.includes(k) ? 'checked' : ''}><span>${l}</span></label>`).join(''));
 const drawDoctorSelects = (sel = []) => {
   const opts = S.doctors.map(d => `<option value="${esc(d.id)}">${esc(d.name || d.email || d.id)}</option>`).join('');
   $('#doctor1').innerHTML = '<option value="">— هەڵبژێرە —</option>' + opts; $('#doctor2').innerHTML = '<option value="">— هیچ —</option>' + opts;
   $('#doctor1').value = sel[0] || ''; $('#doctor2').value = sel[1] || '';
 };
-const toggleRoleBoxes = () => { const v = $('#staffRole').value, sec = v === 'secretary'; $('#secretaryBox').classList.toggle('hidden', !sec); $('#permsBox').classList.toggle('hidden', SIMPLE.includes(v)); $('#doctor1').required = sec; };
+const toggleRoleBoxes = () => { const v = $('#staffRole').value, sec = needsDoctor(v); $('#secretaryBox').classList.toggle('hidden', !sec); $('#permsBox').classList.toggle('hidden', isStaffRole(v)); $('#doctor1').required = sec; };
 $('#staffRole').onchange = e => { drawPerms(S.matrix[e.target.value] || []); toggleRoleBoxes(); };
-$('#addStaffBtn').onclick = () => { $('#staffForm').reset(); $('#staffForm').staffId.value = ''; $('#staffRole').value = 'receptionist'; drawDoctorSelects(); drawPerms(S.matrix.receptionist); toggleRoleBoxes(); $('#staffModalTitle').textContent = 'زیادکردنی کارمەند'; openModal('staffModal'); };
+$('#addStaffBtn').onclick = () => { drawRoleOptions(); $('#staffForm').reset(); $('#staffForm').staffId.value = ''; $('#staffRole').value = 'receptionist'; drawDoctorSelects(); drawPerms(S.matrix.receptionist); toggleRoleBoxes(); $('#staffModalTitle').textContent = 'زیادکردنی کارمەند'; openModal('staffModal'); };
 $('#staffForm').onsubmit = async e => {
   e.preventDefault(); const f = e.target, id = f.staffId.value;
-  const sec = f.role.value === 'secretary', simple = SIMPLE.includes(f.role.value);
+  const sec = needsDoctor(f.role.value), simple = isStaffRole(f.role.value);
   const data = { name: f.name.value.trim(), password: f.password.value, role: f.role.value, active: f.active.value === 'true',
     permissions: simple ? [] : $$('input[name="perms"]:checked', f).map(c => c.value), doctorIds: sec ? [f.doctor1.value, f.doctor2.value].filter((v, i, a) => v && a.indexOf(v) === i) : [] };
   if (sec && !data.doctorIds.length) return toast('پزیشکێک بۆ سکرتێرەکە هەڵبژێرە', true);
