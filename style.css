@@ -36,3 +36,9 @@ main{max-width:980px;margin:0 auto;padding:1.2rem}
 .checks input{width:auto}
 .empty{color:#4b6a6e;padding:1rem 0}
 .apt-time{display:flex;gap:.4rem;margin-top:.4rem}
+
+.sts{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.6rem}
+button.st{background:transparent;color:var(--ink);border:1px solid var(--line);padding:.3rem .8rem;font-size:.9rem}
+button.st.on.pending{background:#f8ecd0;color:#7a5200;border-color:#e0c680}
+button.st.on.inside{background:var(--sea);color:#fff;border-color:var(--sea)}
+button.st.on.done{background:#dcefdc;color:#1d5a24;border-color:#a9d3ac}
