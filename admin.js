@@ -128,7 +128,7 @@ auth.onAuthStateChanged(async user => {
     if (me && me.active === false) return deny('ئەم هەژمارە ڕاگیراوە.');
     S.perms = me && me.role !== 'super_admin' ? me.permissions || [] : null;
     applyAccess();
-  } catch { deny('دەستڕاگەیشتن ڕەتکرایەوە. دڵنیابە لە ڕێکخستنی دەسەڵاتی ئەدمین.'); }
+  } catch (e) { console.error(e); deny('دەستڕاگەیشتن ڕەتکرایەوە. دڵنیابە لە ڕێکخستنی دەسەڵاتی ئەدمین. [' + (e.code || e.message) + ']'); }
 });
 
 /* ---------- Data ---------- */
