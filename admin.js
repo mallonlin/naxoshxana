@@ -104,7 +104,6 @@ const deny = async msg => { await auth.signOut(); $('#loginError').textContent =
 const loadCustomRoles = async () => { try { S.customRoles = Object.fromEntries(rows(await db.ref('roles').get()).map(r => [r.id, r])); } catch { S.customRoles = {}; } };
 const norm = s => String(s ?? '').normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e]/g, '').replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\s+/g, ' ').trim().toLowerCase();
 async function staffLogin(name, pass) {
-  if (!auth.currentUser) await auth.signInAnonymously();
   await loadCustomRoles();
   const all = rows(await db.ref('staff').get());
   if (!all.length) throw new Error('NOSTAFF');
@@ -127,8 +126,7 @@ const staffErr = x => {
 };
 
 auth.onAuthStateChanged(async user => {
-  if (!user) return showLogin();
-  if (user.isAnonymous) {
+  if (!user || user.isAnonymous) {
     const sid = sessionStorage.getItem('staffId'); if (!sid) return showLogin(); if (S.staffMe) return;
     try { await loadCustomRoles(); const s = await db.ref('staff/' + sid).get(), v = s.val(); if (s.exists() && v.active !== false && isStaffRole(v.role)) await startStaff({ id: sid, ...v }); else showLogin(); } catch { showLogin(); }
     return;
@@ -459,3 +457,5 @@ $('#appointmentFilter').onchange = renderAppointments;
 $('#staffSearch').oninput = renderStaff;
 $('#userSearch').oninput = renderUsers;
 $('#refreshBtn').onclick = async () => { if (S.staffMe) return; await loadAll(); toast('داتاکان نوێکرانەوە'); };
+
+const fo = document.querySelector('footer'); if (fo) fo.textContent = 'Nexoshxana Admin · v5';
