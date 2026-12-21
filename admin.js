@@ -257,6 +257,7 @@ const actions = {
   editDoctor: id => {
     const d = find('doctors', id), f = $('#doctorForm'); f.reset();
     f.docId.value = d.id; f.name.value = d.name || ''; f.email.value = d.email || ''; f.specialty.value = d.specialty || ''; f.fee.value = d.fee ?? ''; f.bio.value = d.bio || ''; f.approved.checked = docStatus(d) === 'approved';
+    f.querySelectorAll('[name=workDay]').forEach(c => (c.checked = Object.values(d.workDays || {}).map(Number).includes(Number(c.value))));
     $('#doctorModalTitle').textContent = 'دەستکاریکردنی پزیشک'; openModal('doctorModal');
   },
   confirmAppt: id => setAppt(id, 'confirmed', 'نۆرەکە پەسەند کرا'),
@@ -310,7 +311,14 @@ $('#addSApptBtn').onclick = () => { $('#sApptForm').reset(); openModal('sApptMod
 $('#sApptForm').onsubmit = async e => {
   e.preventDefault(); const f = e.target, p = S.patients.find(x => x.id === f.patient.value), did = f.doctor.value;
   if (!docIds(S.staffMe).includes(did)) return toast('ئەم پزیشکە بۆ تۆ نییە', true);
-  if (await run(() => db.ref('appointments').push({ patientId: p.id, patientName: p.name || p.email || '', doctorId: did, doctorName: docName(did), date: f.date.value, time: f.time.value, reason: f.reason.value.trim(), status: 'confirmed', createdBy: S.staffMe.id, createdAt: ts() }), 'نۆرە زیاد کرا')) closeModal('sApptModal');
+  const slot = Number(f.slot.value), date = f.date.value;
+  if (await run(async () => {
+    const ref = db.ref(`appointments/${did}_${date}_${slot}`), old = (await ref.get()).val();
+    if (old && old.status === 'cancelled') await db.ref('appointments').push(old);
+    const data = { patientId: p.id, patientName: p.name || p.email || '', doctorId: did, doctorName: docName(did), date, slot, time: 'ژمارە ' + slot, reason: f.reason.value.trim(), status: 'confirmed', createdBy: S.staffMe.id, createdAt: ts() };
+    const r = await ref.transaction(cur => (!cur || cur.status === 'cancelled') ? data : undefined, undefined, false);
+    if (!r.committed) throw new Error('ئەم ژمارەیە گیراوە');
+  }, 'نۆرە زیاد کرا')) closeModal('sApptModal');
 };
 
 /* secretary: chat — chats/<doctorId>/<patientId>/{patientName,lastText,lastAt,messages} */
@@ -337,7 +345,7 @@ $('#sendForm').onsubmit = async e => {
 };
 
 /* reception: create patient accounts (users/<id> role=patient, name + phone) */
-const normPhone = v => String(v || '').replace(/[^\d+]/g, '');
+const normPhone = v => String(v ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[^\d+]/g, '');
 function renderRegList() {
   const q = $('#regSearch').value.trim().toLowerCase();
   const l = S.patients.filter(p => [p.name, p.phone].join(' ').toLowerCase().includes(q)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 100);
@@ -408,10 +416,17 @@ $('#roleForm').onsubmit = async e => {
 };
 
 /* ---------- Forms ---------- */
+const WEEK = [[6, 'شەممە'], [0, 'یەکشەممە'], [1, 'دووشەممە'], [2, 'سێشەممە'], [3, 'چوارشەممە'], [4, 'پێنجشەممە'], [5, 'هەینی']];
+{ const bio = $('#doctorForm').bio, box = document.createElement('fieldset');
+  box.innerHTML = '<legend>ڕۆژەکانی دەوام</legend>' + WEEK.map(([v, n]) => `<span style="display:inline-block;margin:4px 8px"><input type="checkbox" name="workDay" value="${v}"> ${n}</span>`).join('');
+  (bio.closest('label') || bio).after(box); }
+{ const f = $('#sApptForm'), label = document.createElement('label');
+  label.innerHTML = 'ژمارەی نۆرە (١ - ٤٠)<input name="slot" type="number" min="1" max="40" required>';
+  const t = f.time.closest('label') || f.time; t.before(label); t.style.display = 'none'; f.time.required = false; }
 $('#addDoctorBtn').onclick = () => { $('#doctorForm').reset(); $('#doctorForm').docId.value = ''; $('#doctorModalTitle').textContent = 'زیادکردنی پزیشکی نوێ'; openModal('doctorModal'); };
 $('#doctorForm').onsubmit = async e => {
   e.preventDefault(); const f = e.target, id = f.docId.value, approved = f.approved.checked;
-  const data = { name: f.name.value.trim(), email: f.email.value.trim(), specialty: f.specialty.value.trim(), fee: Number(f.fee.value), bio: f.bio.value.trim(), approved, status: approved ? 'approved' : 'pending' };
+  const data = { name: f.name.value.trim(), email: f.email.value.trim(), specialty: f.specialty.value.trim(), fee: Number(f.fee.value), bio: f.bio.value.trim(), approved, status: approved ? 'approved' : 'pending', workDays: [...f.querySelectorAll('[name=workDay]:checked')].map(c => Number(c.value)) };
   if (await run(async () => {
     if (id) { await db.ref('doctors/' + id).update(data); patch('doctors', id, data); }
     else { const r = db.ref('doctors').push(); await r.set({ ...data, createdAt: ts() }); S.doctors.unshift({ id: r.key, ...data }); }
