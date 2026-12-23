@@ -12,6 +12,8 @@
   sec.innerHTML = `<div class="panel"><form id="wlForm" class="form-grid" style="max-width:640px">
     <label>وێنەی سەرەوە<input type="file" accept="image/*" id="wlImage"></label>
     <img id="wlPreview" alt="" style="max-width:100%;max-height:220px;border-radius:12px">
+    <label>ڕەنگی نووسینەکان<input type="color" id="wlColor" style="width:80px;height:40px;padding:2px"></label>
+    <button type="button" class="btn btn-outline btn-sm" id="wlColorReset">ڕەنگی بنەڕەتی</button>
     <label>سەردێڕ<input name="title" maxlength="120"></label>
     <label>نووسینی ناساندن<textarea name="text" rows="3"></textarea></label>
     <label>دروشمەکان (هەر دێڕێک یەک دروشم)<textarea name="slogans" rows="4"></textarea></label>
@@ -23,7 +25,11 @@
   </form></div>`;
   $('#tab-settings').before(sec);
   const form = $('#wlForm');
-  let image = '', loaded = false;
+  let image = '', color = '', loaded = false;
+  const setColor = c => { color = c; $('#wlColor').value = c || '#edf8fb'; };
+  setColor('');
+  $('#wlColor').oninput = e => (color = e.target.value);
+  $('#wlColorReset').onclick = () => setColor('');
 
   /* shrink pictures and keep them as text in the database */
   async function shrink(file, max) {
@@ -59,7 +65,7 @@
     try {
       const w = (await db.ref('site/welcome').get()).val() || {};
       ['title', 'text', 'slogans', 'address', 'phones'].forEach(k => (form.elements[k].value = w[k] || ''));
-      image = w.image || ''; preview($('#wlPreview'), image);
+      setColor(w.color || ''); image = w.image || ''; preview($('#wlPreview'), image);
       $('#wlDocs').innerHTML = ''; Object.values(w.doctors || {}).forEach(addDoctor);
       loaded = true; $('#wlSave').disabled = false;
     } catch (e) { alert('نەتوانرا بخوێندرێتەوە. database.rules.json بڵاوبکەرەوە.\n' + e.message); }
@@ -69,7 +75,7 @@
   $('#wlAdd').onclick = () => addDoctor();
   form.onsubmit = e => {
     e.preventDefault();
-    const data = { image };
+    const data = { image, color };
     ['title', 'text', 'slogans', 'address', 'phones'].forEach(k => (data[k] = form.elements[k].value.trim()));
     data.doctors = $$('.wl-doc').map(row => {
       const d = { photo: row.photo };
